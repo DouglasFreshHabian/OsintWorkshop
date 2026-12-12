@@ -1,0 +1,261 @@
+# 🎯 Bonus Challenge: Targeted Password Cracking with Mentalist
+
+For the bonus challenge, we are moving beyond traditional dictionary attacks and using a targeted wordlist generated with Mentalist. We'll create a password-protected KeePassXC database, extract its hash using the latest version of John the Ripper, and use Hashcat to attempt to recover the master password.
+
+This challenge brings together password profiling, custom wordlist generation, hash extraction, and password cracking.
+
+## 🧰 1. Prepare John the Ripper
+
+The version of `keepass2john` included with some Kali packages may not properly support newer KeePassXC database formats. To avoid that limitation, we'll compile the latest version of John the Ripper from its GitHub repository.
+
+Install the required dependencies:
+
+```bash
+apt install libssl-dev build-essential pkg-config zlib1g-dev libbz2-dev
+```
+
+Clone the repository:
+
+```bash
+git clone https://github.com/openwall/john.git
+```
+
+Move into the run directory:
+
+```bash
+cd /john/run
+```
+
+Create a Python virtual environment:
+
+```bash
+python3 -m venv venv
+```
+
+Activate it:
+
+```bash
+. venv/bin/activate
+```
+
+Install the Python requirements:
+
+```bash
+pip3 install -r requirements.txt
+```
+
+Deactivate the environment:
+
+```bash
+deactivate
+```
+
+Now compile John the Ripper:
+
+```bash
+cd /john/src
+./configure && make
+```
+
+This builds the latest utilities, including an updated `keepass2john`.
+
+## 🔐 2. Prepare the KeePassXC Database
+
+We'll use KeePassXC to create a password-protected database.
+
+1. Open KeePassXC.
+2. Create a new database.
+3. Name it `Passwords`.
+4. Select the KDBX 4 database format.
+5. Configure the database to use Argon2id.
+6. Set the master password.
+7. Save the database as `Passwords.kdbx`.
+
+For this challenge, the database uses AES-256 encryption and Argon2id as its key derivation function.
+
+The master password is the target of our cracking exercise.
+
+## 🧠 3. Install Mentalist
+
+Mentalist is a graphical wordlist generator that allows us to build custom password lists using combinations of words, capitalization changes, numbers, and special characters.
+
+Clone the repository:
+
+```bash
+git clone https://github.com/sc0tfree/mentalist.git
+```
+
+Move into the project directory:
+
+```bash
+cd mentalist
+```
+
+Create a virtual environment:
+
+```bash
+python3 -m venv venv
+```
+
+Activate it:
+
+```bash
+. venv/bin/activate
+```
+
+Install Mentalist:
+
+```bash
+pip install .
+```
+
+Deactivate the environment:
+
+```bash
+deactivate
+```
+
+Launch Mentalist:
+
+```bash
+python -m mentalist
+```
+
+## 📝 4. Generate a Targeted Wordlist
+
+We'll use Mentalist to create password variations based on the target's known information.
+
+Start with the base word:
+
+```text
+fresh
+```
+
+In the Mentalist interface:
+
+1. Add a **Case** node.
+   - Name: `All Lower Case`
+   - Configure the capitalization transformation.
+
+2. Add an **Append** node.
+   - Name: `Numbers - Years: 1950-2035`
+   - Configure the year range from 1950 through 2035.
+
+3. Add another **Case** node.
+   - Name: `Special Characters`
+   - Select several special characters.
+   - Make sure `!` is included.
+
+4. Click **Process** to generate the wordlist.
+
+Save the resulting wordlist as:
+
+```text
+bonus-wordlist.txt
+```
+
+The idea is to take a recognizable base word and generate variations that incorporate capitalization, years, and special characters.
+
+These transformations can dramatically increase the number of possible passwords while keeping the candidates focused on a particular target.
+
+⚠️ **Instructor note:** Verify that the generated wordlist contains the exact lab password before starting Hashcat. The capitalization transformation must produce the correct case.
+
+## 🔎 5. Extract the KeePassXC Hash
+
+Now we'll use the newly compiled `keepass2john` utility.
+
+Assuming the database is located at `/home/kali/Passwords.kdbx`, run:
+
+```bash
+/john/run/keepass2john /home/kali/Passwords.kdbx > bonus.hash
+```
+
+Inspect the extracted hash:
+
+```bash
+head -c 100 bonus.hash
+```
+
+The output should begin with a filename followed by a KeePass hash identifier.
+
+Remove the filename prefix so Hashcat receives only the hash:
+
+```bash
+sed 's/^[^:]*://' bonus.hash > bonus-clean.hash
+```
+
+Inspect the cleaned hash:
+
+```bash
+head -c 100 bonus-clean.hash
+```
+
+It should begin with:
+
+```text
+$keepass$
+```
+
+## ⚡ 6. Crack the KeePassXC Database with Hashcat
+
+Hashcat supports KeePass KDBX v4 databases using mode `34300`.
+
+First, verify that the target password is present in your generated wordlist:
+
+```bash
+grep -Fx 'fresh2026!' bonus-wordlist.txt
+```
+
+If your lab password uses uppercase `F`, check for that exact variation instead.
+
+Now run Hashcat:
+
+```bash
+hashcat -m 34300 -a 0 bonus-clean.hash bonus-wordlist.txt
+```
+
+Where:
+
+- `-m 34300` selects KeePass KDBX v4.
+- `-a 0` selects a dictionary attack.
+- `bonus-clean.hash` contains the extracted database hash.
+- `bonus-wordlist.txt` contains the candidates generated by Mentalist.
+
+Hashcat will process the candidates and attempt to recover the database's master password.
+
+## 🏆 7. Display the Recovered Password
+
+Once Hashcat finds the password, display the result:
+
+```bash
+hashcat -m 34300 bonus-clean.hash --show
+```
+
+The recovered password can then be used to open the KeePassXC database.
+
+## 🔓 8. Open the Database
+
+Launch KeePassXC and open:
+
+```text
+Passwords.kdbx
+```
+
+Enter the recovered master password.
+
+If successful, the database will unlock and reveal its stored entries.
+
+## 💡 What We Learned
+
+This bonus challenge demonstrates how targeted password profiling can improve a dictionary attack.
+
+We started with a simple base word, used Mentalist to generate variations, extracted a KeePassXC database hash with the latest version of John the Ripper, and used Hashcat to test our generated candidates.
+
+The progression across our challenges demonstrates several different approaches:
+
+1. 📖 **Challenge 1:** General dictionary attack using RockYou.
+2. 🧠 **Challenge 2:** Targeted password profiling using CUPP.
+3. 🌐 **Challenge 3:** Website vocabulary gathering with CeWL and Hashcat rules.
+4. 🔥 **Bonus Challenge:** Advanced wordlist generation using Mentalist against a KeePassXC database.
+
+The takeaway is that password strength isn't just about length or complexity. Predictable patterns, reused words, familiar dates, and common character substitutions can all make passwords more susceptible to targeted attacks.
